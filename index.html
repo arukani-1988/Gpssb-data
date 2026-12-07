@@ -454,6 +454,12 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
     showTab(tab || "overview");
   }
 
+  function weekdayName(iso){
+    var p = String(iso).split("-");
+    var d = new Date(Date.UTC(+p[0], +p[1]-1, +p[2]));
+    return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getUTCDay()];
+  }
+
   function renderUpcoming(){
     var items = ALL.upcoming_events || [];
     var box = document.getElementById("upcoming-list");
@@ -463,7 +469,8 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
     }
     box.innerHTML = items.map(function(it){
       return '<div class="event-item" data-id="' + it.advt_id + '">' +
-        '<div class="ev-tag">' + fmtDate(it.event_date) + ' (Sunday)</div>' +
+        '<div class="ev-tag">' + (it.event_dates && it.event_dates.length ? it.event_dates : [it.event_date]).map(function(d){
+          return '<div>' + fmtDate(d) + ' (' + weekdayName(d) + ')</div>'; }).join("") + '</div>' +
         '<div class="ev-body">ADVT ' + esc(it.advt_no) + ' — ' + esc(it.title) +
           '<div class="ev-exam">' + esc(it.event) + '</div>' +
         '</div></div>';
