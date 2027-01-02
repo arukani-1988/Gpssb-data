@@ -112,6 +112,11 @@ section.block{margin-bottom:30px}
 .event-item:hover{background:var(--surface-2)}
 .event-item .ev-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--accent);white-space:nowrap;min-width:150px}
 .event-item .ev-body{font-size:13.5px}
+.post-switch{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.post-switch button{appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:12.5px;cursor:pointer;font-family:var(--font-body)}
+.post-switch button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.post-split{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.post-split span{border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:12.5px;background:var(--surface-2)}
 .event-item .ev-exam{font-size:12px;color:var(--muted);margin-top:2px}
 
 .stage-accordion{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
@@ -265,6 +270,7 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
       <section class="block" id="vacancy-block">
         <h2>Vacancies &amp; fill status by district</h2>
         <div class="hint" id="vacancy-hint"></div>
+        <div id="post-switch" class="post-switch"></div>
         <div class="table-scroll">
           <table id="vacancy-table">
             <thead><tr id="vacancy-head"></tr></thead>
@@ -514,6 +520,7 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
   function selectExam(id){
     var bundle = ALL.exams[id];
     if (!bundle) return;
+    if (CUR_ID !== id) POST_SEL = "";
     CUR_ID = id;
     showDetail();
     document.getElementById("exam-picker").value = id;
@@ -523,7 +530,7 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
     document.getElementById("exam-sub").textContent = exam.recruitment_type || "";
 
     var badges = ['<span class="badge accent">' + esc(exam.stage) + '</span>'];
-    if (exam.total_posts) badges.push('<span class="badge">' + exam.total_posts + ' posts</span>');
+    if (exam.total_posts) badges.push('<span class="badge">' + exam.total_posts + ' posts' + (exam.posts && exam.posts.length > 1 ? ' (' + exam.posts.map(function(p){ return p.total_posts; }).join(' + ') + ')' : '') + '</span>');
     if (exam.application_start) badges.push('<span class="badge">' + exam.application_start + ' – ' + exam.application_end + ' (applications)</span>');
     if (exam.age_min) badges.push('<span class="badge">Age ' + exam.age_min + '–' + exam.age_max + ' yrs</span>');
     if (exam.min_qualifying_pct) badges.push('<span class="badge">Min. qualifying ' + exam.min_qualifying_pct + '%</span>');
@@ -549,6 +556,7 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
       ["Recruitment type", exam.recruitment_type || "—"],
       ["Current stage", exam.stage || "—"],
     ];
+    if (exam.posts && exam.posts.length > 1) facts.splice(4, 0, ["Posts", exam.posts.map(function(p){ return p.name + " " + p.total_posts; }).join(" + ") + " = " + exam.total_posts]);
     document.getElementById("facts").innerHTML = facts.map(function(f){
       return '<div class="fact"><div class="k">' + esc(f[0]) + '</div><div class="v">' + esc(f[1]) + '</div></div>';
     }).join("");
@@ -689,7 +697,10 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
     renderFinal();
   }
 
+  var POST_SEL = "";
+  function nf(x){ return x > 0 ? x : 0; }
   function fillCell(allotted, reserved){
+    if (allotted === -1) return reserved === null || reserved === undefined ? '<span style="color:var(--muted)">—</span>' : String(reserved);
     if (reserved === null || reserved === undefined) return '<span style="color:var(--muted)">—</span>';
     var pct = reserved ? Math.min(100, (allotted / reserved) * 100) : 0;
     return '<div class="fill-cell">' +
@@ -700,6 +711,21 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
 
   function renderVacancies(bundle, exam){
     vacRecon(bundle, exam);
+    var sw = document.getElementById("post-switch");
+    var postView = false, dists = bundle.districts;
+    if (exam.posts && exam.posts.length > 1){
+      var opts = [{v:"", t:"All posts (" + exam.total_posts + ")"}].concat(exam.posts.map(function(p, i){ return {v:String(i), t:p.name + " (" + p.total_posts + ")"}; }));
+      sw.innerHTML = opts.map(function(o){ return '<button type="button" data-v="' + o.v + '" class="' + (o.v === POST_SEL ? "on" : "") + '">' + esc(o.t) + '</button>'; }).join("");
+      sw.querySelectorAll("button").forEach(function(b){ b.addEventListener("click", function(){ POST_SEL = b.dataset.v; renderVacancies(bundle, exam); }); });
+      if (POST_SEL !== "" && exam.posts[+POST_SEL]){
+        postView = true;
+        dists = exam.posts[+POST_SEL].districts.map(function(d){
+          var c = Object.assign({}, d);
+          ["filled_a","filled_b","filled_c","filled_de","filled_general","filled_ews","filled_sebc","filled_sc","filled_st","total_filled"].forEach(function(k){ c[k] = -1; });
+          return c;
+        });
+      }
+    } else { sw.innerHTML = ""; }
     var legendBlock = document.getElementById("cat-legend-block");
     var head = document.getElementById("vacancy-head");
     var body = document.querySelector("#vacancy-table tbody");
@@ -759,17 +785,17 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
         '<th class="num">ST</th><th class="num">Ex-Serviceman</th>' +
         '<th class="center">PwBD-A</th><th class="center">PwBD-B</th><th class="center">PwBD-C</th><th class="center">PwBD-D&amp;E</th>';
       document.getElementById("vacancy-hint").innerHTML =
-        (exam.total_posts || "—") + " posts across " + bundle.districts.length + " districts. The PwBD-A…D&amp;E columns on the right are a " +
+        (postView ? (exam.posts[+POST_SEL].name + ": " + exam.posts[+POST_SEL].total_posts) : (exam.total_posts || "—")) + " posts across " + dists.length + " districts. The PwBD-A…D&amp;E columns on the right are a " +
         "<em>cross-cutting</em> sub-reservation within the caste totals to their left, not additional posts. " +
-        "“Total Filled” here sums the caste columns (General+EWS+SEBC+SC+ST) actually allotted so far.";
+        (postView ? "Fill status is not split by post; choose “All posts” to see how many are filled." : "“Total Filled” here sums the caste columns (General+EWS+SEBC+SC+ST) actually allotted so far.");
 
       var tp=0, tf=0, C={general:[0,0],ews:[0,0],sebc:[0,0],sc:[0,0],st:[0,0]}, tex=0, P={a:[0,0],b:[0,0],c:[0,0],de:[0,0]};
-      var rows2 = bundle.districts.map(function(d){
-        tp+=d.total_posts; tf+=(d.total_filled||0); tex+=(d.ex_serviceman||0);
-        ["general","ews","sebc","sc","st"].forEach(function(k){ C[k][0]+=(d["filled_"+k]||0); C[k][1]+=(d[k]||0); });
-        P.a[0]+=d.filled_a; P.a[1]+=d.cat_a; P.b[0]+=d.filled_b; P.b[1]+=d.cat_b; P.c[0]+=d.filled_c; P.c[1]+=d.cat_c; P.de[0]+=d.filled_de; P.de[1]+=d.cat_de;
+      var rows2 = dists.map(function(d){
+        tp+=d.total_posts; tf+=nf(d.total_filled); tex+=(d.ex_serviceman||0);
+        ["general","ews","sebc","sc","st"].forEach(function(k){ C[k][0]+=nf(d["filled_"+k]); C[k][1]+=(d[k]||0); });
+        P.a[0]+=nf(d.filled_a); P.a[1]+=d.cat_a; P.b[0]+=nf(d.filled_b); P.b[1]+=d.cat_b; P.c[0]+=nf(d.filled_c); P.c[1]+=d.cat_c; P.de[0]+=nf(d.filled_de); P.de[1]+=d.cat_de;
         return '<tr><td>' + esc(d.district) + '</td><td class="num">' + d.total_posts +
-          '</td><td class="num"><strong>' + (d.total_filled||0) + '</strong></td>' +
+          '</td><td class="num"><strong>' + (d.total_filled === -1 ? "—" : (d.total_filled||0)) + '</strong></td>' +
           '<td class="num">' + fillPair(d.filled_general, d.general) + '</td>' +
           '<td class="num">' + fillPair(d.filled_ews, d.ews) + '</td>' +
           '<td class="num">' + fillPair(d.filled_sebc, d.sebc) + '</td>' +
@@ -779,10 +805,10 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
           '<td>' + fillCell(d.filled_a, d.cat_a) + '</td><td>' + fillCell(d.filled_b, d.cat_b) +
           '</td><td>' + fillCell(d.filled_c, d.cat_c) + '</td><td>' + fillCell(d.filled_de, d.cat_de) + '</td></tr>';
       }).join("");
-      rows2 += '<tr class="total-row"><td><strong>TOTAL</strong></td><td class="num"><strong>' + tp + '</strong></td><td class="num"><strong>' + tf + '</strong></td>' +
-        ["general","ews","sebc","sc","st"].map(function(k){ return '<td class="num"><strong>' + C[k][0] + ' / ' + C[k][1] + '</strong></td>'; }).join("") +
+      rows2 += '<tr class="total-row"><td><strong>TOTAL</strong></td><td class="num"><strong>' + tp + '</strong></td><td class="num"><strong>' + (postView ? "—" : tf) + '</strong></td>' +
+        ["general","ews","sebc","sc","st"].map(function(k){ return '<td class="num"><strong>' + (postView ? C[k][1] : C[k][0] + ' / ' + C[k][1]) + '</strong></td>'; }).join("") +
         '<td class="num"><strong>' + tex + '</strong></td>' +
-        ["a","b","c","de"].map(function(k){ return '<td class="center"><strong>' + P[k][0] + ' / ' + P[k][1] + '</strong></td>'; }).join("") + '</tr>';
+        ["a","b","c","de"].map(function(k){ return '<td class="center"><strong>' + (postView ? P[k][1] : P[k][0] + ' / ' + P[k][1]) + '</strong></td>'; }).join("") + '</tr>';
       body.innerHTML = rows2;
 
     } else {
@@ -808,6 +834,7 @@ footer.page{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);
     el.innerHTML = h;
   }
   function fillPair(filled, reserved){
+    if (filled === -1) return reserved === null || reserved === undefined ? "—" : String(reserved);
     if (filled === null || filled === undefined) filled = 0;
     if (reserved === null || reserved === undefined) return filled + " / —";
     return filled + " / " + reserved;
